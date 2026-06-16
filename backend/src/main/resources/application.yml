@@ -1,0 +1,52 @@
+# 服务器配置
+server:
+  port: 8080
+
+# Spring 配置
+spring:
+  # 数据源配置（连接 MySQL）
+  datasource:
+    url: jdbc:mysql://localhost:3307/knowledge_base?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+    username: root
+    password: root
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  # Redis 配置（缓存）
+  redis:
+    host: localhost
+    port: 16379
+    timeout: 6000ms
+
+  # 文件上传配置
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 50MB
+      max-request-size: 50MB
+
+# AI 服务配置（连接 Python AI 服务）
+ai:
+  service:
+    url: http://localhost:5001
+
+  # Qdrant 向量数据库配置
+  qdrant:
+    host: localhost
+    port: 16333
+    collection: knowledge_chunks
+    vector_dimension: 1024
+
+# MyBatis-Plus 配置
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true  # 下划线转驼峰命名
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl  # 打印 SQL 日志
+  global-config:
+    db-config:
+      id-type: auto  # 主键自增
+
+# 日志配置
+logging:
+  level:
+    com.knowledge: DEBUG  # 项目包下的日志级别
+    org.mybatis: DEBUG    # MyBatis 日志级别

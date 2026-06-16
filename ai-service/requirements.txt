@@ -1,0 +1,9 @@
+# AI 服务配置
+FLASK_APP=app.py
+FLASK_ENV=development
+PORT=5001
+
+# 智谱 AI API 配置（替换为你的 API Key）
+ZHIYUAN_API_KEY=your_api_key_here
+EMBEDDING_MODEL=embedding-2
+CHAT_MODEL=glm-4
