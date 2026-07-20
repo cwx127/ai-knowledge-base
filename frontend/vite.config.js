@@ -12,6 +12,8 @@ export default defineConfig({
           storage: ['dexie'],
           markdown: ['marked', 'dompurify'],
           icons: ['@lucide/vue'],
+          three: ['three'],
+          graph3d: ['3d-force-graph', 'three-spritetext'],
         },
       },
     },

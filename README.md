@@ -28,7 +28,7 @@ NoteGraph 先完成一个可独立使用的知识闭环：
 - 笔记新增、修改、删除、收藏、文件夹与标签管理
 - `[[笔记标题]]` 和 `[[笔记标题|显示文字]]` 双向链接
 - 自动计算出链、反向链接和未创建链接
-- Cytoscape.js 交互式知识图谱，支持全部网络和当前邻域
+- Three.js 三维力导向知识图谱，支持自动旋转、节点聚焦、全部网络和当前邻域
 - 基于链接、共同标签和文本相似度的本地相关推荐
 - 标题、正文、文件夹和标签全文搜索
 - Markdown/TXT 批量导入，JSON 全量备份，单篇 Markdown 导出
@@ -80,7 +80,7 @@ flowchart LR
     UI[Vue 3 工作区] --> DB[(IndexedDB / Dexie)]
     UI --> MD[Marked + DOMPurify]
     UI --> LINK[双链与反链分析]
-    LINK --> GRAPH[Cytoscape.js 图谱]
+    LINK --> GRAPH[Three.js 三维图谱]
     LINK --> REC[本地相关笔记推荐]
     DB --> BACKUP[JSON / Markdown 导入导出]
 ```
@@ -90,11 +90,11 @@ flowchart LR
 | UI | Vue 3 + Vite | 单页应用与组件状态 |
 | 本地数据库 | IndexedDB + Dexie | 笔记持久化与索引 |
 | Markdown | Marked + DOMPurify | 内容渲染与 XSS 防护 |
-| 图谱 | Cytoscape.js | 节点、边和交互布局 |
+| 图谱 | 3d-force-graph + Three.js | 三维力导向布局、WebGL 渲染与交互 |
 | 图标 | Lucide | 统一的界面图标 |
 | 测试 | Vitest | 双链、标签、图谱和推荐逻辑 |
 
-图谱模块采用动态导入，只在用户打开图谱时加载。生产构建已按 Vue、存储、Markdown、图标和图谱拆包，降低首屏负担。
+图谱模块采用动态导入，只在用户打开图谱时加载。节点按文件夹分色，并提供方向粒子、当前笔记高亮、收藏与孤立状态、自动旋转、节点聚焦和移动端适配。生产构建已按 Vue、存储、Markdown、图标和图谱拆包，降低首屏负担。
 
 ## 数据模型
 

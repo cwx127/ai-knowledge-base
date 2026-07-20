@@ -24,8 +24,11 @@ try {
     .getByRole('navigation', { name: '知识库视图' })
     .getByRole('button', { name: '知识图谱', exact: true })
     .click()
-  await page.locator('.graph-canvas canvas[data-id="layer2-node"]').waitFor({ state: 'visible', timeout: 10000 })
-  await page.waitForTimeout(900)
+  const graphCanvas = page.locator('.graph-canvas canvas[data-graph-renderer="three"]')
+  const graphHost = page.locator('.graph-canvas')
+  await graphCanvas.waitFor({ state: 'visible', timeout: 15000 })
+  await page.locator('.graph-space-status.settled').waitFor({ state: 'visible', timeout: 15000 })
+  await page.waitForTimeout(700)
   const canvasSize = await page.locator('.graph-canvas').evaluate((element) => ({
     width: element.clientWidth,
     height: element.clientHeight,
@@ -33,22 +36,48 @@ try {
   if (canvasSize.width < 300 || canvasSize.height < 300) {
     throw new Error(`Graph canvas is too small: ${canvasSize.width}x${canvasSize.height}`)
   }
-  const nonTransparentPixels = await page
-    .locator('.graph-canvas canvas[data-id="layer2-node"]')
-    .evaluate((canvas) => {
-      const context = canvas.getContext('2d')
-      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data
-      let count = 0
-      for (let index = 3; index < pixels.length; index += 4) {
-        if (pixels[index] > 0) count += 1
+  const nodeCount = await graphHost.evaluate((element) => element.__noteGraph3d?.nodeCount() || 0)
+  if (nodeCount < 7) throw new Error(`Expected at least 7 graph nodes, found ${nodeCount}`)
+
+  const renderStats = await graphCanvas.evaluate(async (canvas) => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl')
+    if (!gl) return null
+    gl.finish()
+    const pixels = new Uint8Array(canvas.width * canvas.height * 4)
+    gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+    let nonBackground = 0
+    let vivid = 0
+    for (let index = 0; index < pixels.length; index += 64) {
+      const red = pixels[index]
+      const green = pixels[index + 1]
+      const blue = pixels[index + 2]
+      if (Math.abs(red - 11) + Math.abs(green - 16) + Math.abs(blue - 13) > 18) {
+        nonBackground += 1
       }
-      return count
-    })
-  if (nonTransparentPixels < 100) throw new Error('Graph canvas rendered no visible nodes')
+      if (Math.max(red, green, blue) - Math.min(red, green, blue) > 24 && Math.max(red, green, blue) > 65) {
+        vivid += 1
+      }
+    }
+    return { nonBackground, vivid }
+  })
+  if (!renderStats || renderStats.nonBackground < 100 || renderStats.vivid < 10) {
+    throw new Error(`3D graph rendered insufficient visible pixels: ${JSON.stringify(renderStats)}`)
+  }
+
+  const cameraBefore = await graphHost.evaluate((element) => element.__noteGraph3d?.camera())
+  await page.waitForTimeout(700)
+  const cameraAfter = await graphHost.evaluate((element) => element.__noteGraph3d?.camera())
+  const cameraShift = Math.hypot(
+    cameraAfter.x - cameraBefore.x,
+    cameraAfter.y - cameraBefore.y,
+    cameraAfter.z - cameraBefore.z,
+  )
+  if (cameraShift < 0.05) throw new Error('3D graph camera did not auto-rotate')
 
   if (errors.length) throw new Error(`Page errors: ${errors.join('; ')}`)
 
-  console.log('Smoke test passed: seed, CRUD, autosave, wiki links, and graph rendering are healthy.')
+  console.log('Smoke test passed: seed, CRUD, autosave, wiki links, and 3D graph rendering are healthy.')
   await context.close()
 } finally {
   await browser.close()
