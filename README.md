@@ -1,184 +1,169 @@
-# 智问云 · AI Agent 个人知识库
+# NoteGraph
 
-基于 **RAG（检索增强生成）+ ReAct Agent** 架构的智能文档问答平台。上传文档后，AI 能够基于文档内容进行多轮对话问答，并通过 ReAct 代理自主决策调用工具来回答复杂问题。
+一个本地优先、可视化的个人知识库。使用 Markdown 记录内容，通过 `[[双向链接]]`、反向链接和知识图谱把零散笔记连接起来。
+
+[![Vue 3](https://img.shields.io/badge/Vue-3.5-42b883)](https://vuejs.org/)
+[![IndexedDB](https://img.shields.io/badge/Storage-IndexedDB-176b4d)](https://developer.mozilla.org/docs/Web/API/IndexedDB_API)
+[![Tests](https://img.shields.io/badge/tests-5%20passed-2f855a)](#测试与构建)
+[![License](https://img.shields.io/badge/license-MIT-bd6038)](LICENSE)
+
+![NoteGraph 工作区](docs/notegraph-workspace.png)
+
+## 为什么做这个项目
+
+很多个人知识库项目一开始就接入大模型、向量数据库和多个后端服务，结果本地启动困难，核心的“记录、连接、查找”体验反而没有跑通。
+
+NoteGraph 先完成一个可独立使用的知识闭环：
+
+1. 笔记保存在浏览器本地数据库，无需账号和云服务。
+2. Markdown 与双向链接构成知识网络。
+3. 图谱、反向链接和本地推荐帮助发现内容关系。
+4. JSON 备份与 Markdown 导入保证数据可迁移。
+
+这个版本不依赖 API Key、Docker、MySQL、Redis 或向量数据库，适合个人学习、作品展示和后续迭代。
 
 ## 核心功能
 
-- **文档管理** — 支持上传 Markdown、TXT、PDF 文件，自动分块、向量化并存入向量数据库
-- **RAG 智能问答** — 基于文档内容进行语义检索，将相关片段作为上下文交由大模型生成精准回答
-- **ReAct Agent 推理** — AI 自主决策是否调用搜索工具或日期工具，最多 3 轮推理循环，思考过程可视化
-- **多轮对话** — 完整的会话管理，支持创建、切换、删除会话，历史消息持久化存储
+- Markdown 编辑、分栏预览和常用格式工具
+- 笔记新增、修改、删除、收藏、文件夹与标签管理
+- `[[笔记标题]]` 和 `[[笔记标题|显示文字]]` 双向链接
+- 自动计算出链、反向链接和未创建链接
+- Cytoscape.js 交互式知识图谱，支持全部网络和当前邻域
+- 基于链接、共同标签和文本相似度的本地相关推荐
+- 标题、正文、文件夹和标签全文搜索
+- Markdown/TXT 批量导入，JSON 全量备份，单篇 Markdown 导出
+- IndexedDB 自动保存、深浅主题和响应式布局
+- `Ctrl + K` 快速命令面板
 
-## 技术架构
-
-```
-┌─────────────────────────────────────────────────┐
-│                    Frontend                      │
-│              Vue 3 + Element Plus                │
-│                  (Vite 构建)                      │
-└─────────────────────┬───────────────────────────┘
-                      │ HTTP / API
-┌─────────────────────▼───────────────────────────┐
-│                    Backend                       │
-│            Spring Boot 3.2 (Java 17)             │
-│  ┌──────────┬──────────┬──────────────────────┐ │
-│  │ Document │  Agent   │  RAG / ReAct Service │ │
-│  │ Service  │ Service  │  (检索 + 推理循环)    │ │
-│  └──────────┴──────────┴──────────────────────┘ │
-└──────┬────────────┬──────────────┬──────────────┘
-       │            │              │
-┌──────▼──┐  ┌──────▼──┐  ┌───────▼──────┐
-│  MySQL  │  │  Redis  │  │   Qdrant     │
-│ (数据)   │  │ (缓存)   │  │ (向量数据库)  │
-└─────────┘  └─────────┘  └──────────────┘
-       │
-┌──────▼──────────┐
-│  AI Service     │
-│  Python Flask   │
-│  端口 5001       │
-│  ┌────────────┐ │
-│  │ 智谱 AI API │ │
-│  │ GLM-4      │ │
-│  │ embedding-2│ │
-│  └────────────┘ │
-└─────────────────┘
-```
-
-| 层级 | 技术栈 | 说明 |
-|------|--------|------|
-| 前端 | Vue 3 + Element Plus + Vite | 单页面应用，暗色侧边栏 + 聊天界面 |
-| 后端 | Spring Boot 3.2 + MyBatis-Plus | RESTful API，异步文档处理 |
-| 数据库 | MySQL 8.0 | 文档、会话、消息数据 |
-| 缓存 | Redis 6 | 会话缓存 |
-| 向量库 | Qdrant | 文档片段向量存储与语义检索 |
-| AI 服务 | Python Flask + 智谱 AI | 文本向量化 + LLM 对话 |
-
-## 数据流
-
-```
-用户提问 → ChatController → AgentService → ReActService（推理循环）
-                                                    ↓
-                  用户 ← 答案 + 来源 + 思考过程 ← LLM ← RAG 上下文
-                                                    ↑
-                          Qdrant 语义检索 ← 向量化 ← 文档分块
-```
+![NoteGraph 知识图谱](docs/notegraph-graph.png)
 
 ## 快速开始
 
-### 环境要求
+### Windows 一键启动
 
-- Docker & Docker Compose
-- Java 17+ & Maven 3.8+
-- Python 3.8+
-- Node.js 18+
-- 智谱 AI API Key（[申请地址](https://open.bigmodel.cn/)）
+双击仓库中的 `start-notegraph.bat`。首次运行会自动安装依赖，随后打开浏览器。
 
-### 1. 启动基础设施
+桌面上也提供了 `启动 NoteGraph.bat` 入口。
 
-```bash
-docker-compose up -d
-```
+### 命令行启动
 
-启动后：
-- MySQL → `localhost:3307`（root / root）
-- Redis → `localhost:16379`
-- Qdrant → `localhost:16333`（HTTP）/ `localhost:16334`（gRPC）
-
-### 2. 初始化数据库
-
-连接 MySQL 执行 `backend/src/main/resources/db/init.sql`，或手动导入：
+环境要求：Node.js 18 或更高版本。
 
 ```bash
-mysql -h localhost -P 3307 -u root -proot < backend/src/main/resources/db/init.sql
-```
-
-### 3. 启动 AI 服务
-
-```bash
-cd ai-service
-cp .env.example .env
-# 编辑 .env，填入你的智谱 AI API Key
-pip install -r requirements.txt
-python app.py
-# → 运行在 http://localhost:5001
-```
-
-### 4. 启动后端
-
-```bash
-cd backend
-mvn clean package -DskipTests
-mvn spring-boot:run
-# → 运行在 http://localhost:8080
-```
-
-### 5. 启动前端
-
-```bash
-cd frontend
+git clone https://github.com/cwx127/ai-knowledge-base.git
+cd ai-knowledge-base
 npm install
 npm run dev
-# → 运行在 http://localhost:5173
 ```
 
-### 6. 访问应用
+打开 [http://localhost:5173](http://localhost:5173)。首次进入会自动创建 6 篇演示笔记。
 
-打开浏览器访问 `http://localhost:5173`，上传文档后即可开始问答。
+### 常用命令
+
+```bash
+npm run dev       # 开发模式
+npm test          # 运行核心逻辑测试
+npm run build     # 生产构建
+npm run preview   # 预览生产包
+```
+
+## 数据保存在哪里
+
+笔记保存在当前浏览器的 IndexedDB 数据库 `notegraph` 中。刷新页面、关闭浏览器或重启电脑不会丢失数据，但清理浏览器站点数据会删除它。
+
+建议定期点击顶部的“导出”按钮生成 JSON 备份。备份文件可以重新导入，也可以迁移到另一台电脑。
+
+## 技术架构
+
+```mermaid
+flowchart LR
+    UI[Vue 3 工作区] --> DB[(IndexedDB / Dexie)]
+    UI --> MD[Marked + DOMPurify]
+    UI --> LINK[双链与反链分析]
+    LINK --> GRAPH[Cytoscape.js 图谱]
+    LINK --> REC[本地相关笔记推荐]
+    DB --> BACKUP[JSON / Markdown 导入导出]
+```
+
+| 层级 | 技术 | 用途 |
+| --- | --- | --- |
+| UI | Vue 3 + Vite | 单页应用与组件状态 |
+| 本地数据库 | IndexedDB + Dexie | 笔记持久化与索引 |
+| Markdown | Marked + DOMPurify | 内容渲染与 XSS 防护 |
+| 图谱 | Cytoscape.js | 节点、边和交互布局 |
+| 图标 | Lucide | 统一的界面图标 |
+| 测试 | Vitest | 双链、标签、图谱和推荐逻辑 |
+
+图谱模块采用动态导入，只在用户打开图谱时加载。生产构建已按 Vue、存储、Markdown、图标和图谱拆包，降低首屏负担。
+
+## 数据模型
+
+```js
+{
+  id: "uuid",
+  title: "笔记标题",
+  content: "# Markdown 内容",
+  folder: "文件夹",
+  tags: ["标签"],
+  pinned: false,
+  createdAt: 1767225600000,
+  updatedAt: 1767225600000
+}
+```
+
+双向链接不额外存储为表，而是从 Markdown 正文实时解析。这样导出的 Markdown 仍然可读，也避免正文和关系数据不一致。
 
 ## 项目结构
 
-```
+```text
 ai-knowledge-base/
-├── docker-compose.yml         # MySQL + Redis + Qdrant 容器编排
-├── ai-service/                # Python AI 微服务
-│   ├── app.py                 # Flask 路由：/embed、/chat、/health
-│   └── requirements.txt       # Python 依赖
-├── backend/                   # Spring Boot 后端
-│   ├── pom.xml
-│   └── src/main/
-│       ├── resources/
-│       │   ├── application.yml  # 数据源、AI 服务、Qdrant 配置
-│       │   └── db/init.sql      # 数据库建表脚本
-│       └── java/com/knowledge/
-│           ├── controller/      # REST 接口
-│           ├── service/         # 核心业务逻辑
-│           │   ├── RagService     # RAG 检索增强生成
-│           │   ├── ReActService   # ReAct 代理推理循环
-│           │   ├── AgentService   # 代理调度
-│           │   ├── VectorService  # 向量存储与检索
-│           │   └── ChunkService   # 文档分块处理
-│           ├── entity/          # 数据库实体
-│           ├── mapper/          # MyBatis-Plus Mapper
-│           └── config/          # 配置类
-└── frontend/                  # Vue 3 前端
-    └── src/
-        ├── App.vue            # 主界面（聊天 + 侧边栏 + 文档管理）
-        └── main.js            # 应用入口
+├─ frontend/
+│  ├─ src/components/        # 工作区、侧栏、图谱、上下文面板
+│  ├─ src/utils/knowledge.js # 双链、反链、推荐与 Markdown 逻辑
+│  ├─ src/db.js              # IndexedDB 数据层与演示数据
+│  └─ src/App.vue            # 应用状态与完整业务流程
+├─ backend/                  # 早期 Spring Boot + RAG 实验代码
+├─ ai-service/               # 早期 Python AI 服务实验代码
+├─ start-notegraph.bat       # Windows 一键启动
+└─ package.json              # 根目录统一命令
 ```
 
-## API 接口
+`backend/`、`ai-service/` 和 `docker-compose.yml` 保留了项目早期的 RAG + Agent 实验，当前 NoteGraph V1.0 不依赖它们。这样既保留学习过程，也让主产品保持低门槛可运行。
 
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| POST | `/api/documents/upload` | 上传文档（multipart/form-data） |
-| GET | `/api/documents` | 获取文档列表 |
-| DELETE | `/api/documents/{id}` | 删除文档 |
-| POST | `/api/chat/session` | 创建新会话 |
-| GET | `/api/chat/sessions` | 获取会话列表 |
-| DELETE | `/api/chat/session/{id}` | 删除会话 |
-| POST | `/api/chat/message` | 发送消息并获取 AI 回复 |
-| GET | `/api/chat/messages/{sessionId}` | 获取会话消息历史 |
-| POST | `/api/agent/query` | 直接调用 Agent（无会话） |
+## 快捷键
 
-## 待优化项
+| 快捷键 | 功能 |
+| --- | --- |
+| `Ctrl + K` | 打开快速命令 |
+| `Ctrl + N` | 新建笔记 |
+| `Ctrl + S` | 立即保存 |
+| `Ctrl + Shift + G` | 打开知识图谱 |
+| `Esc` | 关闭命令面板或移动端侧栏 |
 
-- [ ] ReAct 工具调用从字符串匹配升级为结构化 JSON 解析
-- [ ] Query Rewriting（查询重写）目前为透传桩代码
-- [ ] 接入 Swagger/OpenAPI 文档
-- [ ] 添加用户认证与权限控制
-- [ ] 支持更多文件格式（Word、Excel 等）
-- [ ] 前端路由拆分，不再单文件 SPA
+## 测试与构建
+
+当前测试覆盖：
+
+- Wiki Link 与别名解析
+- 标签提取
+- 图谱节点、边和未创建链接
+- 反向链接计算
+- 本地相关笔记排序
+
+```bash
+npm test
+npm run build
+```
+
+## 后续路线
+
+- 文件系统目录与 Markdown 文件双向同步
+- PWA 离线安装和数据恢复提醒
+- Web Worker 中的本地全文索引
+- 可选的本地 Embedding 与语义检索
+- 带引用来源的 AI 问答，而不是无来源聊天
+- Tauri 桌面端与插件机制
 
 ## License
 
-MIT
+[MIT](LICENSE)

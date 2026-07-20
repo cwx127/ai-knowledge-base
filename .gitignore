@@ -23,6 +23,12 @@ build/
 *.jar
 *.war
 
+# 本地数据与测试输出
+.notegraph-data/
+coverage/
+playwright-report/
+test-results/
+
 # 上传文件
 backend/uploads/
 ai-service/venv/

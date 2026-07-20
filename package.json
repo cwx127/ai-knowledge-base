@@ -1,0 +1,24 @@
+{
+  "name": "notegraph",
+  "private": true,
+  "version": "1.0.0",
+  "description": "A local-first visual personal knowledge base",
+  "workspaces": [
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "npm --workspace frontend run dev",
+    "start": "npm --workspace frontend run start",
+    "build": "npm --workspace frontend run build",
+    "test": "npm --workspace frontend run test",
+    "preview": "npm --workspace frontend run preview",
+    "smoke": "node scripts/smoke-test.mjs",
+    "screenshots": "node scripts/capture-screenshots.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.55.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

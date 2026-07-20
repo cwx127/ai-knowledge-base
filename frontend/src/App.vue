@@ -1,486 +1,484 @@
 <template>
-  <div class="chat-app">
-    <aside class="sidebar">
-      <div class="logo">AI 知识库</div>
-      
-      <button @click="createSession" class="new-btn">+ 新建会话</button>
-      
-      <div class="sessions">
-        <div 
-          v-for="session in sessions" 
-          :key="session.id"
-          :class="['session-item', { active: currentSessionId === session.id }]"
-          @click="selectSession(session.id)"
-        >
-          {{ session.title }}
-        </div>
-      </div>
-      
-      <div class="docs-section">
-        <div class="section-title">文档管理</div>
-        <button @click="showUpload = true" class="upload-btn">上传文档</button>
-        <div v-if="documents.length > 0" class="doc-list">
-          <div v-for="doc in documents" :key="doc.id" class="doc-item">
-            <span class="doc-name">📄 {{ doc.filename }}</span>
-            <button @click="deleteDocument(doc.id)" class="delete-btn">×</button>
+  <div class="app-shell" :class="{ loading: isLoading }">
+    <AppSidebar
+      :notes="notes"
+      :active-note-id="activeNoteId"
+      :active-filter="activeFilter"
+      :search-query="searchQuery"
+      :current-view="currentView"
+      :mobile-open="sidebarMobileOpen"
+      @create-note="createNewNote"
+      @select-note="selectNote"
+      @set-filter="setFilter"
+      @show-graph="showGraph"
+      @update:search-query="searchQuery = $event"
+      @close-mobile="sidebarMobileOpen = false"
+    />
+
+    <main class="main-shell">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-button menu-toggle" type="button" title="打开侧栏" @click="sidebarMobileOpen = true">
+            <PanelLeft :size="19" />
+          </button>
+          <div class="breadcrumb">
+            <span>{{ currentView === 'graph' ? '知识网络' : activeNote?.folder || '知识库' }}</span>
+            <ChevronRight :size="14" />
+            <strong>{{ currentView === 'graph' ? '全局图谱' : activeNote?.title || '未选择笔记' }}</strong>
           </div>
         </div>
-      </div>
-    </aside>
-    
-    <main class="chat-area">
-      <div class="messages" ref="messageContainer">
-        <div v-if="messages.length === 0" class="empty-state">
-          <div class="empty-icon">🤖</div>
-          <p>开始对话吧！</p>
-          <p class="hint">上传文档后，AI会基于文档内容回答你的问题</p>
+
+        <div class="topbar-actions">
+          <span class="local-badge"><ShieldCheck :size="15" /> 仅存本地</span>
+          <button class="command-trigger" type="button" title="打开快速命令" @click="paletteOpen = true">
+            <Search :size="16" />
+            <span>快速打开</span>
+            <kbd>Ctrl K</kbd>
+          </button>
+          <button class="icon-button" type="button" title="导入 Markdown 或备份" @click="openImport"><Upload :size="18" /></button>
+          <button class="icon-button" type="button" title="导出全部笔记" @click="exportBackup"><Download :size="18" /></button>
+          <button class="icon-button" type="button" :title="theme === 'dark' ? '切换浅色主题' : '切换深色主题'" @click="toggleTheme">
+            <Sun v-if="theme === 'dark'" :size="18" />
+            <Moon v-else :size="18" />
+          </button>
+          <button
+            v-if="currentView === 'notes'"
+            class="icon-button context-toggle"
+            type="button"
+            title="打开笔记上下文"
+            @click="contextMobileOpen = true"
+          >
+            <PanelRight :size="18" />
+          </button>
         </div>
-        
-        <div v-for="msg in messages" :key="msg.id" :class="['message', msg.role]">
-          <div class="avatar">{{ msg.role === 'user' ? '我' : 'AI' }}</div>
-          <div class="content">
-            <p>{{ msg.content }}</p>
-            
-            <div v-if="msg.sources?.length" class="sources">
-              <div class="sources-title">参考来源</div>
-              <div v-for="(source, idx) in msg.sources" :key="idx" class="source">
-                <span class="source-name">{{ source.docName }}</span>
-                <p>{{ source.content }}</p>
-              </div>
-            </div>
-          </div>
-        </div>
+      </header>
+
+      <div v-if="isLoading" class="app-loading">
+        <LoaderCircle :size="28" />
+        <span>正在打开本地知识库...</span>
       </div>
-      
-      <div class="input-area">
-        <input 
-          v-model="inputText"
-          @keyup.enter="sendMessage"
-          placeholder="输入问题..."
-          class="input"
+
+      <div v-else class="workspace-shell">
+        <KnowledgeGraph
+          v-if="currentView === 'graph'"
+          :notes="notes"
+          :active-note-id="activeNoteId"
+          @open-note="selectNote"
         />
-        <button @click="sendMessage" class="send-btn">发送</button>
+
+        <template v-else>
+          <NoteWorkspace
+            :note="activeNote"
+            :notes="notes"
+            :mode="editorMode"
+            :save-state="saveState"
+            :duplicate-title="duplicateTitle"
+            @update-note="updateActiveNote"
+            @change-mode="setEditorMode"
+            @open-link="openWikiLink"
+            @export-note="exportCurrentNote"
+            @delete-note="deleteActiveNote"
+            @create-note="createNewNote"
+            @search-tag="searchByTag"
+          />
+          <ContextPanel
+            :note="activeNote"
+            :notes="notes"
+            :mobile-open="contextMobileOpen"
+            @open-note="selectNote"
+            @create-linked-note="createLinkedNote"
+            @close-mobile="contextMobileOpen = false"
+          />
+        </template>
       </div>
     </main>
-    
-    <div v-if="showUpload" class="modal" @click.self="showUpload = false">
-      <div class="modal-content">
-        <div class="modal-header">上传文档</div>
-        <input type="file" @change="handleFile" ref="fileInput" class="file-input" />
-        <button @click="submitUpload" class="upload-submit">确认上传</button>
-        <button @click="showUpload = false" class="modal-close">取消</button>
+
+    <CommandPalette
+      :open="paletteOpen"
+      :notes="notes"
+      @close="paletteOpen = false"
+      @create-note="createNewNote"
+      @show-graph="showGraph"
+      @export="exportBackup"
+      @import="openImport"
+      @open-note="selectNote"
+    />
+
+    <input
+      ref="importInput"
+      class="visually-hidden"
+      type="file"
+      accept=".md,.markdown,.txt,.json"
+      multiple
+      @change="importFiles"
+    />
+
+    <Transition name="toast">
+      <div v-if="toastMessage" class="toast-message" role="status">
+        <CircleCheck v-if="toastType === 'success'" :size="17" />
+        <TriangleAlert v-else :size="17" />
+        {{ toastMessage }}
       </div>
-    </div>
+    </Transition>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, nextTick } from 'vue'
-import axios from 'axios'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
+import {
+  ChevronRight,
+  CircleCheck,
+  Download,
+  LoaderCircle,
+  Moon,
+  PanelLeft,
+  PanelRight,
+  Search,
+  ShieldCheck,
+  Sun,
+  TriangleAlert,
+  Upload,
+} from '@lucide/vue'
+import AppSidebar from './components/AppSidebar.vue'
+import CommandPalette from './components/CommandPalette.vue'
+import ContextPanel from './components/ContextPanel.vue'
+import NoteWorkspace from './components/NoteWorkspace.vue'
+import {
+  createEmptyNote,
+  ensureSeedData,
+  listNotes,
+  removeNote,
+  saveNote,
+  saveNotes,
+} from './db'
+import { extractTags, findNoteByTitle, normalizeTitle } from './utils/knowledge'
 
-axios.defaults.baseURL = 'http://localhost:8080'
+const KnowledgeGraph = defineAsyncComponent(() => import('./components/KnowledgeGraph.vue'))
 
-const sessions = ref([])
-const currentSessionId = ref(null)
-const messages = ref([])
-const inputText = ref('')
-const documents = ref([])
-const showUpload = ref(false)
-const fileInput = ref(null)
-const messageContainer = ref(null)
-const selectedFile = ref(null)
+const notes = ref([])
+const activeNoteId = ref(null)
+const currentView = ref(new URLSearchParams(window.location.search).get('view') === 'graph' ? 'graph' : 'notes')
+const activeFilter = ref('all')
+const searchQuery = ref('')
+const editorMode = ref(localStorage.getItem('notegraph:editor-mode') || 'split')
+const theme = ref(localStorage.getItem('notegraph:theme') || 'light')
+const saveState = ref('saved')
+const isLoading = ref(true)
+const paletteOpen = ref(false)
+const sidebarMobileOpen = ref(false)
+const contextMobileOpen = ref(false)
+const importInput = ref(null)
+const toastMessage = ref('')
+const toastType = ref('success')
+const saveTimers = new Map()
+let toastTimer = null
 
-const createSession = async () => {
-  const res = await axios.post('/api/chat/session')
-  sessions.value.unshift(res.data.data)
-  selectSession(res.data.data.id)
+const activeNote = computed(() => notes.value.find((note) => note.id === activeNoteId.value) || null)
+const duplicateTitle = computed(() => {
+  if (!activeNote.value) return false
+  const title = normalizeTitle(activeNote.value.title)
+  return notes.value.filter((note) => normalizeTitle(note.title) === title).length > 1
+})
+
+function setTheme(value) {
+  theme.value = value
+  document.documentElement.dataset.theme = value
+  localStorage.setItem('notegraph:theme', value)
 }
 
-const selectSession = async (sessionId) => {
-  currentSessionId.value = sessionId
-  const res = await axios.get(`/api/chat/messages/${sessionId}`)
-  messages.value = res.data.data
-  scrollToBottom()
+function toggleTheme() {
+  setTheme(theme.value === 'dark' ? 'light' : 'dark')
 }
 
-const sendMessage = async () => {
-  if (!inputText.value.trim() || !currentSessionId.value) return
-  
-  const res = await axios.post('/api/chat/message', {
-    sessionId: currentSessionId.value,
-    question: inputText.value
-  })
-  
-  messages.value.push(res.data.data)
-  inputText.value = ''
-  scrollToBottom()
+function setEditorMode(mode) {
+  editorMode.value = mode
+  localStorage.setItem('notegraph:editor-mode', mode)
 }
 
-const scrollToBottom = () => {
-  nextTick(() => {
-    if (messageContainer.value) {
-      messageContainer.value.scrollTop = messageContainer.value.scrollHeight
+function setFilter(filter) {
+  activeFilter.value = filter
+  currentView.value = 'notes'
+  sidebarMobileOpen.value = false
+}
+
+function showGraph() {
+  currentView.value = 'graph'
+  sidebarMobileOpen.value = false
+  contextMobileOpen.value = false
+}
+
+function selectNote(id) {
+  if (!notes.value.some((note) => note.id === id)) return
+  activeNoteId.value = id
+  currentView.value = 'notes'
+  sidebarMobileOpen.value = false
+  contextMobileOpen.value = false
+}
+
+function uniqueTitle(baseTitle) {
+  const base = baseTitle.trim() || '未命名笔记'
+  const usedTitles = new Set(notes.value.map((note) => normalizeTitle(note.title)))
+  if (!usedTitles.has(normalizeTitle(base))) return base
+  let index = 2
+  while (usedTitles.has(normalizeTitle(`${base} ${index}`))) index += 1
+  return `${base} ${index}`
+}
+
+async function createNewNote(title = '未命名笔记', options = {}) {
+  const finalTitle = uniqueTitle(typeof title === 'string' ? title : '未命名笔记')
+  const note = createEmptyNote(finalTitle, options.folder || '未分类')
+  if (options.content) note.content = options.content
+  note.tags = extractTags(note.content)
+  notes.value.unshift(note)
+  activeNoteId.value = note.id
+  currentView.value = 'notes'
+  activeFilter.value = 'all'
+  searchQuery.value = ''
+  await saveNote(note)
+  showToast(`已创建“${note.title}”`)
+  return note
+}
+
+async function createLinkedNote(title) {
+  const existing = findNoteByTitle(notes.value, title)
+  if (existing) return selectNote(existing.id)
+  return createNewNote(title, { content: `# ${title}\n\n从 [[${activeNote.value?.title || '知识库'}]] 创建。` })
+}
+
+function openWikiLink(title) {
+  const target = findNoteByTitle(notes.value, title)
+  if (target) selectNote(target.id)
+  else createLinkedNote(title)
+}
+
+function updateActiveNote(patch) {
+  const index = notes.value.findIndex((note) => note.id === activeNoteId.value)
+  if (index < 0) return
+  const previous = notes.value[index]
+  const content = patch.content ?? previous.content
+  const updated = {
+    ...previous,
+    ...patch,
+    tags: patch.content !== undefined ? extractTags(content) : previous.tags,
+    updatedAt: Date.now(),
+  }
+  notes.value.splice(index, 1, updated)
+  scheduleSave(updated)
+}
+
+function scheduleSave(note) {
+  saveState.value = 'saving'
+  clearTimeout(saveTimers.get(note.id))
+  const timer = setTimeout(async () => {
+    try {
+      await saveNote(note)
+      if (activeNoteId.value === note.id) saveState.value = 'saved'
+    } catch (error) {
+      console.error(error)
+      if (activeNoteId.value === note.id) saveState.value = 'error'
+      showToast('保存失败，请先导出备份后重试', 'error')
+    } finally {
+      saveTimers.delete(note.id)
     }
-  })
+  }, 450)
+  saveTimers.set(note.id, timer)
 }
 
-const handleFile = (e) => {
-  selectedFile.value = e.target.files[0]
-}
-
-const submitUpload = async () => {
-  if (!selectedFile.value) return
-  
-  const formData = new FormData()
-  formData.append('file', selectedFile.value)
-  
-  await axios.post('/api/documents/upload', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' }
-  })
-  
-  showUpload.value = false
-  selectedFile.value = null
-  fileInput.value.value = ''
-  loadDocuments()
-}
-
-const loadSessions = async () => {
-  const res = await axios.get('/api/chat/sessions')
-  sessions.value = res.data.data
-  if (sessions.value.length > 0) {
-    selectSession(sessions.value[0].id)
+async function persistActiveNote() {
+  if (!activeNote.value) return
+  clearTimeout(saveTimers.get(activeNote.value.id))
+  saveTimers.delete(activeNote.value.id)
+  try {
+    await saveNote(activeNote.value)
+    saveState.value = 'saved'
+    showToast('笔记已保存')
+  } catch (error) {
+    console.error(error)
+    saveState.value = 'error'
+    showToast('保存失败', 'error')
   }
 }
 
-const loadDocuments = async () => {
-  const res = await axios.get('/api/documents')
-  documents.value = res.data.data
+async function deleteActiveNote() {
+  const note = activeNote.value
+  if (!note || !window.confirm(`确定删除“${note.title}”吗？此操作无法撤销。`)) return
+  clearTimeout(saveTimers.get(note.id))
+  saveTimers.delete(note.id)
+  const index = notes.value.findIndex((item) => item.id === note.id)
+  await removeNote(note.id)
+  notes.value.splice(index, 1)
+  activeNoteId.value = notes.value[Math.min(index, notes.value.length - 1)]?.id || null
+  showToast('笔记已删除')
 }
 
-const deleteDocument = async (docId) => {
-  if (confirm('确定要删除这个文档吗？')) {
-    await axios.delete(`/api/documents/${docId}`)
-    loadDocuments()
+function searchByTag(tag) {
+  searchQuery.value = `#${tag}`
+  activeFilter.value = 'all'
+}
+
+function openImport() {
+  importInput.value?.click()
+}
+
+async function importFiles(event) {
+  const files = [...(event.target.files || [])]
+  if (!files.length) return
+  const imported = []
+  const importedTitles = new Set(notes.value.map((note) => normalizeTitle(note.title)))
+
+  function uniqueImportedTitle(rawTitle) {
+    const base = String(rawTitle || '导入笔记').trim() || '导入笔记'
+    if (!importedTitles.has(normalizeTitle(base))) {
+      importedTitles.add(normalizeTitle(base))
+      return base
+    }
+    let index = 2
+    while (importedTitles.has(normalizeTitle(`${base} ${index}`))) index += 1
+    const result = `${base} ${index}`
+    importedTitles.add(normalizeTitle(result))
+    return result
+  }
+
+  try {
+    for (const file of files) {
+      const text = await file.text()
+      if (file.name.toLocaleLowerCase().endsWith('.json')) {
+        const parsed = JSON.parse(text)
+        const sourceNotes = Array.isArray(parsed) ? parsed : parsed.notes
+        if (!Array.isArray(sourceNotes)) throw new Error(`${file.name} 不是有效的 NoteGraph 备份`)
+
+        for (const source of sourceNotes) {
+          const title = uniqueImportedTitle(source.title)
+          const now = Date.now()
+          imported.push({
+            id: crypto.randomUUID(),
+            title,
+            folder: String(source.folder || '导入'),
+            tags: Array.isArray(source.tags) ? source.tags.map(String) : extractTags(String(source.content || '')),
+            pinned: Boolean(source.pinned),
+            content: String(source.content || `# ${title}`),
+            createdAt: Number(source.createdAt) || now,
+            updatedAt: now,
+          })
+        }
+      } else {
+        const rawTitle = file.name.replace(/\.(md|markdown|txt)$/i, '')
+        const title = uniqueImportedTitle(rawTitle)
+        const now = Date.now()
+        imported.push({
+          id: crypto.randomUUID(),
+          title,
+          folder: '导入',
+          tags: extractTags(text),
+          pinned: false,
+          content: text || `# ${title}`,
+          createdAt: now,
+          updatedAt: now,
+        })
+      }
+    }
+
+    await saveNotes(imported)
+    notes.value = [...imported, ...notes.value].sort((a, b) => b.updatedAt - a.updatedAt)
+    if (imported[0]) selectNote(imported[0].id)
+    showToast(`成功导入 ${imported.length} 篇笔记`)
+  } catch (error) {
+    console.error(error)
+    showToast(error.message || '导入失败，请检查文件格式', 'error')
+  } finally {
+    event.target.value = ''
   }
 }
 
-onMounted(() => {
-  loadSessions()
-  loadDocuments()
+function downloadFile(content, filename, type) {
+  const blob = new Blob([content], { type })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = filename
+  anchor.click()
+  URL.revokeObjectURL(url)
+}
+
+function safeFilename(value) {
+  return value.replace(/[\\/:*?"<>|]/g, '-').slice(0, 80) || '未命名笔记'
+}
+
+function exportBackup() {
+  const payload = JSON.stringify(
+    {
+      app: 'NoteGraph',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      notes: notes.value,
+    },
+    null,
+    2,
+  )
+  const date = new Date().toISOString().slice(0, 10)
+  downloadFile(payload, `notegraph-backup-${date}.json`, 'application/json;charset=utf-8')
+  showToast(`已导出 ${notes.value.length} 篇笔记`)
+}
+
+function exportCurrentNote() {
+  if (!activeNote.value) return
+  downloadFile(activeNote.value.content, `${safeFilename(activeNote.value.title)}.md`, 'text/markdown;charset=utf-8')
+  showToast('Markdown 已导出')
+}
+
+function showToast(message, type = 'success') {
+  toastMessage.value = message
+  toastType.value = type
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => {
+    toastMessage.value = ''
+  }, 2600)
+}
+
+function handleKeyboard(event) {
+  const modifier = event.ctrlKey || event.metaKey
+  if (modifier && event.key.toLocaleLowerCase() === 'k') {
+    event.preventDefault()
+    paletteOpen.value = !paletteOpen.value
+  }
+  if (modifier && event.key.toLocaleLowerCase() === 'n') {
+    event.preventDefault()
+    createNewNote()
+  }
+  if (modifier && event.key.toLocaleLowerCase() === 's') {
+    event.preventDefault()
+    persistActiveNote()
+  }
+  if (modifier && event.shiftKey && event.key.toLocaleLowerCase() === 'g') {
+    event.preventDefault()
+    showGraph()
+  }
+  if (event.key === 'Escape') {
+    paletteOpen.value = false
+    sidebarMobileOpen.value = false
+    contextMobileOpen.value = false
+  }
+}
+
+onMounted(async () => {
+  setTheme(theme.value)
+  window.addEventListener('keydown', handleKeyboard)
+  try {
+    await ensureSeedData()
+    notes.value = await listNotes()
+    activeNoteId.value = notes.value[0]?.id || null
+  } catch (error) {
+    console.error(error)
+    showToast('无法打开本地数据库，请检查浏览器权限', 'error')
+  } finally {
+    isLoading.value = false
+  }
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleKeyboard)
+  clearTimeout(toastTimer)
+  saveTimers.forEach((timer) => clearTimeout(timer))
+  notes.value.forEach((note) => saveNote(note))
 })
 </script>
-
-<style scoped>
-.chat-app {
-  display: flex;
-  height: 100vh;
-  background: #f5f5f5;
-}
-
-.sidebar {
-  width: 260px;
-  background: #2d3748;
-  color: white;
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-}
-
-.logo {
-  font-size: 18px;
-  font-weight: bold;
-  margin-bottom: 20px;
-}
-
-.new-btn {
-  width: 100%;
-  padding: 12px;
-  border: 1px dashed #4a5568;
-  border-radius: 8px;
-  background: transparent;
-  color: white;
-  cursor: pointer;
-  margin-bottom: 20px;
-}
-
-.new-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-}
-
-.sessions {
-  flex: 1;
-  overflow-y: auto;
-}
-
-.session-item {
-  padding: 10px 12px;
-  border-radius: 6px;
-  cursor: pointer;
-  margin-bottom: 5px;
-}
-
-.session-item:hover {
-  background: rgba(255, 255, 255, 0.1);
-}
-
-.session-item.active {
-  background: #4299e1;
-}
-
-.docs-section {
-  margin-top: 20px;
-  padding-top: 20px;
-  border-top: 1px solid #4a5568;
-}
-
-.section-title {
-  font-size: 12px;
-  color: #a0aec0;
-  margin-bottom: 10px;
-}
-
-.upload-btn {
-  width: 100%;
-  padding: 8px;
-  border: none;
-  border-radius: 6px;
-  background: #4299e1;
-  color: white;
-  cursor: pointer;
-  margin-bottom: 10px;
-}
-
-.doc-list {
-  max-height: 150px;
-  overflow-y: auto;
-}
-
-.doc-item {
-  padding: 8px;
-  font-size: 13px;
-  color: #a0aec0;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.doc-name {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.delete-btn {
-  background: transparent;
-  border: none;
-  color: #e53e3e;
-  font-size: 18px;
-  cursor: pointer;
-  padding: 0 4px;
-  opacity: 0;
-  transition: opacity 0.2s;
-}
-
-.doc-item:hover .delete-btn {
-  opacity: 1;
-}
-
-.chat-area {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  background: white;
-}
-
-.messages {
-  flex: 1;
-  overflow-y: auto;
-  padding: 20px;
-}
-
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  height: 60%;
-  color: #999;
-}
-
-.empty-icon {
-  font-size: 60px;
-  margin-bottom: 20px;
-}
-
-.empty-state p {
-  margin: 5px 0;
-}
-
-.hint {
-  font-size: 14px;
-  color: #ccc;
-}
-
-.message {
-  display: flex;
-  margin-bottom: 15px;
-}
-
-.message.user {
-  justify-content: flex-end;
-}
-
-.message.user .content {
-  background: #4299e1;
-  color: white;
-}
-
-.message.assistant .content {
-  background: #f1f1f1;
-}
-
-.avatar {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: #e2e8f0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  margin-right: 10px;
-  flex-shrink: 0;
-}
-
-.message.user .avatar {
-  margin-right: 0;
-  margin-left: 10px;
-}
-
-.content {
-  max-width: 60%;
-  padding: 12px 16px;
-  border-radius: 16px;
-  line-height: 1.5;
-}
-
-.user .content {
-  border-bottom-right-radius: 4px;
-}
-
-.assistant .content {
-  border-bottom-left-radius: 4px;
-}
-
-.sources {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid rgba(0,0,0,0.1);
-}
-
-.sources-title {
-  font-size: 12px;
-  color: #666;
-  margin-bottom: 8px;
-}
-
-.source {
-  padding: 8px;
-  background: rgba(0,0,0,0.05);
-  border-radius: 6px;
-  margin-bottom: 5px;
-}
-
-.source-name {
-  font-size: 12px;
-  color: #4299e1;
-}
-
-.source p {
-  font-size: 13px;
-  color: #666;
-  margin: 5px 0 0 0;
-}
-
-.input-area {
-  padding: 15px 20px;
-  border-top: 1px solid #e2e8f0;
-  display: flex;
-  gap: 10px;
-}
-
-.input {
-  flex: 1;
-  padding: 12px 16px;
-  border: 1px solid #e2e8f0;
-  border-radius: 24px;
-  outline: none;
-  font-size: 14px;
-}
-
-.input:focus {
-  border-color: #4299e1;
-}
-
-.send-btn {
-  padding: 12px 24px;
-  background: #4299e1;
-  color: white;
-  border: none;
-  border-radius: 24px;
-  cursor: pointer;
-}
-
-.send-btn:hover {
-  background: #3182ce;
-}
-
-.modal {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0,0,0,0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.modal-content {
-  background: white;
-  padding: 20px;
-  border-radius: 8px;
-  width: 300px;
-}
-
-.modal-header {
-  font-weight: bold;
-  margin-bottom: 15px;
-}
-
-.file-input {
-  margin-bottom: 15px;
-}
-
-.upload-submit {
-  width: 100%;
-  padding: 10px;
-  background: #4299e1;
-  color: white;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-  margin-bottom: 10px;
-}
-
-.modal-close {
-  width: 100%;
-  padding: 10px;
-  background: #e2e8f0;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-}
-</style>
